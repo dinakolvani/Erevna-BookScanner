@@ -150,7 +150,7 @@ struct OnboardingView: View {
         case 0: return "A few small choices. A more personal book compass. Discover the stories you’re drawn to in about two minutes."
         case 1: return "Choose at least one favorite. Then we’ll look beyond the genre labels."
         case avoidStep: return "Choose any genres you usually skip, or continue with none. These preferences take priority over your story choices."
-        default: return "A snapshot of your curiosity, with room to evolve. Review your choices before saving."
+        default: return "A snapshot of your curiosity, with room to evolve. Save your taste to finish. You can revisit the quiz anytime from My taste in your profile."
         }
     }
     var body: some View {
@@ -199,7 +199,7 @@ struct OnboardingView: View {
                             dismiss()
                         } else { advance() }
                     }.disabled(!canContinue).opacity(canContinue ? 1 : 0.5)
-                    if step > 0 { Button("Back") { move(to: step - 1) }.frame(maxWidth: .infinity) }
+                    if step > 0 && step < reviewStep { Button("Back") { move(to: step - 1) }.frame(maxWidth: .infinity) }
                 }.padding(26)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -240,21 +240,17 @@ struct OnboardingView: View {
                 Text(TasteQuiz.style(answers)).font(.system(size: 29, design: .serif))
                 Text("Inspired by your story choices. This is a playful portrait, not a fixed label.").font(.subheadline).foregroundStyle(Palette.muted)
             }.padding(22).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 22))
-            reviewRow("Your favorite genres", value: genreNames(loved), step: 1)
-            ForEach(Array(TasteQuiz.questions.enumerated()), id: \.element.id) { index, question in
-                reviewRow(question.title.replacingOccurrences(of: "\n", with: " "), value: question.options.first { $0.id == answers[question.id] }?.title ?? "Not answered", step: index + 2)
+            reviewRow("Your favorite genres", value: genreNames(loved))
+            ForEach(TasteQuiz.questions) { question in
+                reviewRow(question.title.replacingOccurrences(of: "\n", with: " "), value: question.options.first { $0.id == answers[question.id] }?.title ?? "Not answered")
             }
-            reviewRow("Usually a pass", value: avoided.isEmpty ? "No genres excluded" : genreNames(avoided), step: avoidStep)
+            reviewRow("Usually a pass", value: avoided.isEmpty ? "No genres excluded" : genreNames(avoided))
             Text("Repeated story choices give related genres a small boost in your matches. Your avoided genres take priority. Book metadata doesn’t tell us pacing, writing quality, or content warnings.").font(.footnote).foregroundStyle(Palette.muted)
         }
     }
-    private func reviewRow(_ title: String, value: String, step: Int) -> some View {
+    private func reviewRow(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Spacer()
-                Button("Edit") { move(to: step) }.font(.subheadline).accessibilityLabel("Edit \(title)")
-            }
+            Text(title).font(.subheadline.weight(.semibold))
             Text(value).font(.subheadline).foregroundStyle(Palette.muted)
             Divider()
         }

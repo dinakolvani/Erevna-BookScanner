@@ -12,7 +12,7 @@ Camera scanning requires a compatible physical iPhone and camera permission. Uns
 
 ## Included
 
-- An eight-step taste quiz: reader name, favorite genres, four story-driven choices, genres to avoid, and an editable reading-style reveal. Retaking the quiz preloads saved answers; canceling leaves the profile unchanged.
+- An eight-step taste quiz: reader name, favorite genres, four story-driven choices, genres to avoid, and a reading-style reveal. After completing the quiz, readers can revisit it from My taste in their profile. Retaking the quiz preloads saved answers; canceling leaves the profile unchanged.
 - Live title/ISBN lookup and book covers from [Open Library](https://openlibrary.org/dev/docs/api/search).
 - ISBN barcode scanning using VisionKit, with permission and unavailable-camera states.
 - Explainable taste matches based on genre overlap and ratings of similar books. Missing evidence produces an unknown result, not a fabricated match.
