@@ -29,7 +29,7 @@ struct ISBNScannerSheet: View {
                         if AVCaptureDevice.authorizationStatus(for: .video) == .denied {
                             Link("Open Settings", destination: URL(string: UIApplication.openSettingsURLString)!)
                         }
-                        Button("Use title or ISBN instead") { dismiss() }
+                        Button("Use Title, Author or ISBN instead") { dismiss() }
                     }
                 }
             }.navigationTitle("Scan a book").navigationBarTitleDisplayMode(.inline)
@@ -52,7 +52,7 @@ struct BarcodeScanner: UIViewControllerRepresentable {
         let controller = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13])], qualityLevel: .balanced, recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isPinchToZoomEnabled: true, isGuidanceEnabled: true, isHighlightingEnabled: true)
         controller.delegate = context.coordinator
         do { try controller.startScanning() }
-        catch { Task { @MainActor in onError("The camera couldn’t start. Close the scanner and try again, or search by title.") } }
+        catch { Task { @MainActor in onError("The camera couldn’t start. Close the scanner and try again, or search mannualy.") } }
         return controller
     }
     func updateUIViewController(_ uiViewController: DataScannerViewController, context: Context) {}
