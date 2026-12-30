@@ -12,7 +12,7 @@ Camera scanning requires a compatible physical iPhone and camera permission. Uns
 
 ## Included
 
-- A three-step onboarding flow: reader name, favorite genres, and genres to avoid.
+- An eight-step taste quiz: reader name, favorite genres, four story-driven choices, genres to avoid, and an editable reading-style reveal. Retaking the quiz preloads saved answers; canceling leaves the profile unchanged.
 - Live title/ISBN lookup and book covers from [Open Library](https://openlibrary.org/dev/docs/api/search).
 - ISBN barcode scanning using VisionKit, with permission and unavailable-camera states.
 - Explainable taste matches based on genre overlap and ratings of similar books. Missing evidence produces an unknown result, not a fabricated match.
@@ -23,7 +23,7 @@ Camera scanning requires a compatible physical iPhone and camera permission. Uns
 
 ## Recommendation model
 
-This is a deterministic genre heuristic, not a trained recommendation model or probability of enjoyment. It starts at 50, adds up to 32 points for favorite genres, subtracts up to 42 for avoided genres, then adjusts up to 16 points in either direction from the mean rating of other books sharing at least one genre. Scores are capped at 5–95. The candidate book’s own rating is excluded. Unknown catalog genres and genres without preference evidence produce no score.
+This is a deterministic genre heuristic, not a trained recommendation model or probability of enjoyment. It starts at 50, adds up to 32 points for favorite genres, subtracts up to 42 for avoided genres, adds up to 12 points for quiz-supported genres (at least two story choices must support a genre, and avoided genres receive no boost), then adjusts up to 16 points in either direction from the mean rating of other books sharing at least one genre. Scores are capped at 5–95. The candidate book’s own rating is excluded. Unknown catalog genres and genres without preference evidence produce no score.
 
 Open Library subjects are mapped conservatively into ten genres. Metadata can be incomplete or inaccurate. Books that mix favorite and avoided genres show both reasons and cautions. This version does not infer pacing, themes, content warnings, price/value, or prose quality.
 
@@ -46,6 +46,6 @@ xcodebuild -project Everna.xcodeproj -scheme Everna \
   -derivedDataPath /tmp/everna-derived CODE_SIGNING_ALLOWED=NO build
 ```
 
-Unit tests cover favorite/avoided genres, missing evidence, influence of reading history, excluding self-ratings, conservative subject mapping, CSV edge cases, and profile serialization. Camera behavior needs verification on a physical iPhone. Live search needs internet access.
+Unit tests cover favorite/avoided genres, missing evidence, influence of reading history, excluding self-ratings, conservative subject mapping, CSV edge cases, profile serialization, migration from older profiles, and quiz evidence thresholds and exclusions. Camera behavior needs verification on a physical iPhone. Live search needs internet access.
 
 Suggested manual checks: complete onboarding; search a known title and ISBN; try an unmatched title; disable networking and retry; save/rate a book and relaunch; retake the quiz; import and reimport a CSV; tag an imported book; deny camera permission; scan an ISBN; delete the local profile.

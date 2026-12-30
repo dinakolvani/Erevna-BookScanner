@@ -115,44 +115,152 @@ struct RootView: View {
 struct OnboardingView: View {
     @Environment(ReaderStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var isEditing: Bool
     @State private var step = 0
     @State private var name = ""
     @State private var loved: Set<Genre> = []
     @State private var avoided: Set<Genre> = []
+    @State private var answers: [String: String] = [:]
+    @State private var loaded = false
+    private var avoidStep: Int { TasteQuiz.questions.count + 2 }
+    private var reviewStep: Int { avoidStep + 1 }
+    private var question: TasteQuestion? {
+        let index = step - 2
+        return TasteQuiz.questions.indices.contains(index) ? TasteQuiz.questions[index] : nil
+    }
+    private var canContinue: Bool {
+        if step == 0 { return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if step == 1 { return !loved.isEmpty }
+        if let question { return question.options.contains { $0.id == answers[question.id] } }
+        return true
+    }
+    private var title: String {
+        if let question { return question.title }
+        switch step {
+        case 0: return "Every reader\nhas a story."
+        case 1: return "Where do you\nlove to get lost?"
+        case avoidStep: return "What’s not\nyour thing?"
+        default: return "Meet your\nreading self."
+        }
+    }
+    private var subtitle: String {
+        if let question { return question.detail }
+        switch step {
+        case 0: return "A few small choices. A more personal book compass. Discover the stories you’re drawn to in about two minutes."
+        case 1: return "Choose at least one favorite. Then we’ll look beyond the genre labels."
+        case avoidStep: return "Choose any genres you usually skip, or continue with none. These preferences take priority over your story choices."
+        default: return "A snapshot of your curiosity, with room to evolve. Review your choices before saving."
+        }
+    }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                HStack {
-                    Label("everna", systemImage: "leaf").font(.system(size: 29, weight: .semibold, design: .serif))
-                    Spacer()
-                    if isEditing { Button("Cancel") { dismiss() } }
-                }.padding(.top, 24)
-                HStack(spacing: 6) { ForEach(0..<3) { index in Capsule().fill(index <= step ? Palette.green : Palette.green.opacity(0.12)).frame(height: 4) } }
-                Eyebrow(text: "Your next chapter · 0\(step + 1)")
-                Text(step == 0 ? "A good book.\nA better match." : step == 1 ? "Where do you\nlove to get lost?" : "What’s not\nyour thing?")
-                    .font(.system(size: 42, weight: .regular, design: .serif)).fixedSize(horizontal: false, vertical: true)
-                Text(step == 0 ? "Meet your personal book compass. Find stories that feel like you, before you buy." : step == 1 ? "Choose the genres you reach for. Your reading history can help refine these later." : "Pick genres you usually skip. Mixed-genre books will show both the good fit and the tradeoffs.")
-                    .foregroundStyle(Palette.muted).lineSpacing(5)
-                if step == 0 {
-                    Image(systemName: "books.vertical").font(.system(size: 76, weight: .ultraLight)).foregroundStyle(Palette.green).frame(maxWidth: .infinity).padding(26)
-                    TextField("What should we call you?", text: $name).textContentType(.givenName).padding(18).background(.white, in: RoundedRectangle(cornerRadius: 16))
-                    Label("Your profile stays on this device. Cloud accounts are coming later.", systemImage: "lock.shield").font(.footnote).foregroundStyle(Palette.muted)
-                } else {
-                    GenrePicker(selection: step == 1 ? $loved : $avoided, disabled: step == 2 ? loved : [])
-                }
-                PrimaryButton(title: step == 2 ? "Find my next read" : "Continue") {
-                    if step < 2 { withAnimation { step += 1 } }
-                    else {
-                        store.profile = ReadingProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines), loved: loved, avoided: avoided.subtracting(loved))
-                        store.hasProfile = true; store.persist(); dismiss()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    HStack {
+                        Label("everna", systemImage: "leaf").font(.system(size: 29, weight: .semibold, design: .serif))
+                        Spacer()
+                        if isEditing { Button("Cancel") { dismiss() } }
+                    }.padding(.top, 24).id("top")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Eyebrow(text: step == reviewStep ? "Your reading portrait" : "Find your reading rhythm")
+                            Spacer()
+                            Text("\(step + 1) / \(reviewStep + 1)").font(.caption.monospacedDigit()).foregroundStyle(Palette.muted)
+                        }
+                        ProgressView(value: Double(step + 1), total: Double(reviewStep + 1))
+                            .accessibilityLabel("Quiz progress")
                     }
-                }.disabled(step == 0 && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || step == 1 && loved.isEmpty)
-                    .opacity(step == 0 && name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || step == 1 && loved.isEmpty ? 0.5 : 1)
-                if step > 0 { Button("Back") { withAnimation { step -= 1 } }.frame(maxWidth: .infinity) }
-            }.padding(26)
-        }.background(Palette.paper).tint(Palette.green)
-            .onAppear { name = store.profile.name; loved = store.profile.loved; avoided = store.profile.avoided }
+                    Text(title).font(.system(size: 39, design: .serif)).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                    Text(subtitle).foregroundStyle(Palette.muted).lineSpacing(4)
+                    if step == 0 {
+                        Image(systemName: "book.pages").font(.system(size: 70, weight: .ultraLight)).foregroundStyle(Palette.green).frame(maxWidth: .infinity).padding(20).accessibilityHidden(true)
+                        TextField("What should we call you?", text: $name).textContentType(.givenName).submitLabel(.next)
+                            .onSubmit { if canContinue { advance() } }
+                            .padding(18).background(.white, in: RoundedRectangle(cornerRadius: 16))
+                        Label("Your answers stay on this device. There are no right or wrong choices.", systemImage: "lock.shield").font(.footnote).foregroundStyle(Palette.muted)
+                    } else if step == 1 || step == avoidStep {
+                        GenrePicker(selection: step == 1 ? $loved : $avoided, disabled: step == avoidStep ? loved : [])
+                    } else if let question {
+                        VStack(spacing: 12) {
+                            ForEach(question.options) { option in
+                                optionCard(option, question: question)
+                            }
+                        }
+                        Text("Choose the one that feels most like you.").font(.caption).foregroundStyle(Palette.muted)
+                    } else {
+                        review
+                    }
+                    PrimaryButton(title: step == reviewStep ? "Save my reading taste" : step == avoidStep ? "Reveal my reading style" : step == 0 ? "Let’s begin" : "Continue") {
+                        if step == reviewStep {
+                            store.profile = ReadingProfile(name: name.trimmingCharacters(in: .whitespacesAndNewlines), loved: loved, avoided: avoided.subtracting(loved), quizAnswers: answers)
+                            store.hasProfile = true
+                            store.persist()
+                            dismiss()
+                        } else { advance() }
+                    }.disabled(!canContinue).opacity(canContinue ? 1 : 0.5)
+                    if step > 0 { Button("Back") { move(to: step - 1) }.frame(maxWidth: .infinity) }
+                }.padding(26)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: step) { _, _ in proxy.scrollTo("top", anchor: .top) }
+        }
+        .background(Palette.paper).tint(Palette.green)
+        .onChange(of: loved) { _, newValue in avoided.subtract(newValue) }
+        .onAppear {
+            guard !loaded else { return }
+            name = store.profile.name; loved = store.profile.loved; avoided = store.profile.avoided
+            answers = store.profile.quizAnswers
+            loaded = true
+        }
+    }
+    private func advance() { move(to: step + 1) }
+    private func move(to newStep: Int) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { step = newStep }
+    }
+    private func optionCard(_ option: TasteOption, question: TasteQuestion) -> some View {
+        let selected = answers[question.id] == option.id
+        return Button { answers[question.id] = option.id } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: option.symbol).font(.title3).frame(width: 26).padding(.top, 2).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(option.title).font(.headline)
+                    Text(option.detail).font(.subheadline).lineSpacing(3).opacity(0.85)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+            }.padding(18).foregroundStyle(selected ? .white : Palette.ink)
+                .background(selected ? Palette.green : .white, in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+    private var review: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "sparkles").font(.title).foregroundStyle(Palette.gold)
+                Eyebrow(text: "Your reading style")
+                Text(TasteQuiz.style(answers)).font(.system(size: 29, design: .serif))
+                Text("Inspired by your story choices. This is a playful portrait, not a fixed label.").font(.subheadline).foregroundStyle(Palette.muted)
+            }.padding(22).frame(maxWidth: .infinity, alignment: .leading).background(.white, in: RoundedRectangle(cornerRadius: 22))
+            reviewRow("Your favorite genres", value: genreNames(loved), step: 1)
+            ForEach(Array(TasteQuiz.questions.enumerated()), id: \.element.id) { index, question in
+                reviewRow(question.title.replacingOccurrences(of: "\n", with: " "), value: question.options.first { $0.id == answers[question.id] }?.title ?? "Not answered", step: index + 2)
+            }
+            reviewRow("Usually a pass", value: avoided.isEmpty ? "No genres excluded" : genreNames(avoided), step: avoidStep)
+            Text("Repeated story choices give related genres a small boost in your matches. Your avoided genres take priority. Book metadata doesn’t tell us pacing, writing quality, or content warnings.").font(.footnote).foregroundStyle(Palette.muted)
+        }
+    }
+    private func reviewRow(_ title: String, value: String, step: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Edit") { move(to: step) }.font(.subheadline).accessibilityLabel("Edit \(title)")
+            }
+            Text(value).font(.subheadline).foregroundStyle(Palette.muted)
+            Divider()
+        }
+    }
+    private func genreNames(_ genres: Set<Genre>) -> String {
+        genres.map(\.rawValue).sorted().joined(separator: " · ")
     }
 }
 

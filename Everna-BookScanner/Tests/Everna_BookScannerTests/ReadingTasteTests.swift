@@ -58,3 +58,48 @@ private let fantasy = Book(id: "fantasy", title: "A fantasy", author: "Author", 
 }
 
 import Foundation
+
+@Test func olderProfilesKeepTheirPreferences() throws {
+    let data = Data(#"{"name":"Alex","loved":["Fantasy"],"avoided":["Horror"]}"#.utf8)
+    let profile = try JSONDecoder().decode(ReadingProfile.self, from: data)
+    #expect(profile.name == "Alex")
+    #expect(profile.loved == [.fantasy])
+    #expect(profile.avoided == [.horror])
+    #expect(profile.quizAnswers.isEmpty)
+}
+
+@Test func quizAnswersPersistAndIgnoreUnknownOptions() throws {
+    let answers = ["door": "world", "setting": "future", "hook": "invalid", "unknown": "wonder"]
+    let profile = ReadingProfile(quizAnswers: answers)
+    let decoded = try JSONDecoder().decode(ReadingProfile.self, from: JSONEncoder().encode(profile))
+    #expect(decoded.quizAnswers == answers)
+    #expect(TasteQuiz.selections(answers).count == 2)
+    #expect(TasteQuiz.affinities(answers)[.fantasy] == 2)
+    #expect(TasteQuiz.style([:]) == "An open book")
+    #expect(TasteQuiz.style(answers) == "The world wanderer")
+}
+
+@Test func quizNeedsRepeatedEvidenceAndRespectsAvoidedGenres() {
+    let oneAnswer = ReadingProfile(quizAnswers: ["door": "world"])
+    #expect(Recommendation.evaluate(fantasy, profile: oneAnswer, history: []).score == nil)
+    let answers = ["door": "world", "setting": "future", "afterglow": "wonder"]
+    let profile = ReadingProfile(quizAnswers: answers)
+    let match = Recommendation.evaluate(fantasy, profile: profile, history: [])
+    #expect(match.score == 56)
+    #expect(match.reasons == ["Your story choices suggest an interest in Fantasy."])
+    let avoided = ReadingProfile(avoided: [.fantasy], quizAnswers: answers)
+    let avoidedMatch = Recommendation.evaluate(fantasy, profile: avoided, history: [])
+    #expect(avoidedMatch.score == 29)
+    #expect(avoidedMatch.reasons.isEmpty)
+    let mixed = Book(id: "both", title: "Both", author: "Author", genres: [.fantasy, .scienceFiction])
+    #expect(Recommendation.evaluate(mixed, profile: profile, history: []).score == 62)
+}
+
+@Test func quizCatalogHasUniqueStableIDsAndSupportedChoices() {
+    #expect(Set(TasteQuiz.questions.map(\.id)).count == TasteQuiz.questions.count)
+    for question in TasteQuiz.questions {
+        #expect(question.options.count == 4)
+        #expect(Set(question.options.map(\.id)).count == question.options.count)
+        #expect(question.options.allSatisfy { !$0.genres.isEmpty })
+    }
+}

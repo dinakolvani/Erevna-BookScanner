@@ -48,6 +48,11 @@ struct ProfileView: View {
                     Eyebrow(text: "One of a kind. Just like your shelf.")
                     Text("\(store.profile.name)’s\nreading DNA").font(.system(size: 36, design: .serif))
                     VStack(alignment: .leading, spacing: 16) {
+                        if !TasteQuiz.selections(store.profile.quizAnswers).isEmpty {
+                            Label(TasteQuiz.style(store.profile.quizAnswers), systemImage: "sparkles").font(.system(size: 24, design: .serif))
+                            Text("Your story choices, captured in a reading portrait.").font(.caption).foregroundStyle(Palette.muted)
+                            Divider()
+                        }
                         Label("Your comfort zone", systemImage: "heart").font(.headline)
                         Text(genreList(store.profile.loved)).foregroundStyle(Palette.green)
                         Divider()

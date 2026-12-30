@@ -46,8 +46,18 @@ public struct ReadingProfile: Codable, Sendable {
     public var name: String
     public var loved: Set<Genre>
     public var avoided: Set<Genre>
-    public init(name: String = "", loved: Set<Genre> = [], avoided: Set<Genre> = []) {
+    public var quizAnswers: [String: String]
+    public init(name: String = "", loved: Set<Genre> = [], avoided: Set<Genre> = [], quizAnswers: [String: String] = [:]) {
         self.name = name; self.loved = loved; self.avoided = avoided
+        self.quizAnswers = quizAnswers
+    }
+    private enum CodingKeys: String, CodingKey { case name, loved, avoided, quizAnswers }
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        name = try values.decode(String.self, forKey: .name)
+        loved = try values.decode(Set<Genre>.self, forKey: .loved)
+        avoided = try values.decode(Set<Genre>.self, forKey: .avoided)
+        quizAnswers = try values.decodeIfPresent([String: String].self, forKey: .quizAnswers) ?? [:]
     }
 }
 
@@ -76,12 +86,19 @@ public struct Recommendation: Sendable {
             return $0.book.id != book.id && !sameTitleAndAuthor
                 && !$0.book.genres.isDisjoint(with: book.genres) && (1...5).contains($0.rating)
         }
-        guard !loved.isEmpty || !avoided.isEmpty || !relevant.isEmpty else {
+        let affinities = TasteQuiz.affinities(profile.quizAnswers)
+        let quizGenres = book.genres.subtracting(profile.avoided).filter { affinities[$0, default: 0] >= 2 }
+        guard !loved.isEmpty || !avoided.isEmpty || !relevant.isEmpty || !quizGenres.isEmpty else {
             return .init(score: nil, title: "Outside your usual shelf", reasons: [], cautions: ["We don’t have a preference for these genres yet. Rate a few similar books to help us learn."])
         }
         var score = 50 + min(32, loved.count * 16) - min(42, avoided.count * 21)
         var reasons = loved.sorted { $0.rawValue < $1.rawValue }.map { "\($0.rawValue) is one of your favorite genres." }
         var cautions = avoided.sorted { $0.rawValue < $1.rawValue }.map { "Includes \($0.rawValue.lowercased()), which you prefer to avoid." }
+        if !quizGenres.isEmpty {
+            score += min(12, quizGenres.reduce(0) { $0 + affinities[$1, default: 0] * 2 })
+            let labels = quizGenres.map(\.rawValue).sorted().joined(separator: ", ")
+            reasons.append("Your story choices suggest an interest in \(labels).")
+        }
         if !relevant.isEmpty {
             let average = Double(relevant.reduce(0) { $0 + $1.rating }) / Double(relevant.count)
             score += Int((average - 3) * 8)
